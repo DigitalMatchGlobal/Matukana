@@ -84,8 +84,8 @@ donde el `.env` se leía igual.
 | # | Tema | Por qué se dejó |
 |---|---|---|
 | 1 | 🟡 **Auth del admin: hecha. Falta la RLS** | Ver abajo. Es lo próximo. |
-| 2 | Las imágenes siguen en `<img>` plano, no `next/image` | Cambia el layout visual y hay que probarlo con el cliente. `next.config.mjs` ya tiene el `remotePatterns` de Supabase listo |
-| 3 | Productos, terapias, experiencias y galería se buscan en `useEffect` | El contenido **no está en el HTML del server**. Pasarlos a server components es el próximo salto de SEO real |
+| 2 | ✅ *(resuelto 2026-11-09)* Las imágenes seguían en `<img>` plano, no `next/image` | Cambia el layout visual y hay que probarlo con el cliente. `next.config.mjs` ya tiene el `remotePatterns` de Supabase listo |
+| 3 | ✅ *(resuelto 2026-11-09)* Productos, terapias, experiencias y galería se buscaban en `useEffect` | El contenido **no está en el HTML del server**. Pasarlos a server components es el próximo salto de SEO real |
 | 4 | `src/contexts/SupabaseAuthContext.jsx` es código muerto | Nadie lo importa. Sirve como base cuando se haga el login de verdad |
 | 5 | React 18, no 19 | POV Store usa 19. Se deja para converger cuando llegue el motor de tienda, no en la misma pasada |
 | 6 | `favicon.svg` y `apple-touch-icon.png` no existen en `public/` | `index.html` los enlazaba por URL absoluta; los archivos no están en el repo |

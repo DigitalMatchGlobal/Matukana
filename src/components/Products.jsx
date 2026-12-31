@@ -6,33 +6,31 @@ import { useInView } from 'framer-motion';
 import { Sprout } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
 import { supabase } from '@/lib/customSupabaseClient';
-import { getOptimizedImage } from '@/lib/utils'; // Importamos el optimizador
 
-const Products = () => {
+// initialProducts: lo que leyó el servidor (ver src/lib/catalogo.js). Si viene
+// `null` la sección los pide sola. `as`: nivel del título; en la home es h2, en
+// /productos es h1.
+const Products = ({ initialProducts = null, as: Heading = 'h2', compact = false }) => {
   const ref = React.useRef(null);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState(initialProducts ?? []);
+  const [loading, setLoading] = useState(initialProducts === null);
 
   useEffect(() => {
     const fetchProducts = async () => {
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .order('featured', { ascending: false })
-        .order('created_at', { ascending: false });
+      const pedir = (soloActivos) => {
+        let q = supabase.from('products').select('*');
+        if (soloActivos) q = q.eq('is_active', true);
+        return q.order('featured', { ascending: false }).order('created_at', { ascending: false });
+      };
+      // Sólo los activos; si la columna todavía no existe (deploy antes que la migración), todos.
+      let { data, error } = await pedir(true);
+      if (error) ({ data, error } = await pedir(false));
       
-      if (!error && data) {
-        // OPTIMIZACIÓN CRÍTICA:
-        // Transformamos la URL de la imagen AQUÍ, antes de pasarla al componente hijo.
-        // Pedimos un ancho de 500px (suficiente para tarjeta) en formato WebP.
-        const optimizedData = data.map(product => ({
-            ...product,
-            image_url: getOptimizedImage(product.image_url, 500)
-        }));
-        
-        setProducts(optimizedData);
-      }
+      // Se vuelve a pedir siempre, aunque el servidor ya haya mandado datos:
+      // la copia del servidor se renueva cada 60 s y así lo que Agus edita en
+      // el panel se ve en el momento, no recién al minuto.
+      if (!error && data) setProducts(data);
       setLoading(false);
     };
 
@@ -50,7 +48,7 @@ const Products = () => {
   };
 
   return (
-    <section id="productos" className="py-24 px-4 bg-stone-50/50" ref={ref}>
+    <section id="productos" className={`${compact ? "pt-6 pb-24" : "py-24"} px-4 bg-stone-50/50`} ref={ref}>
       <div className="container mx-auto max-w-7xl"> 
         
         <motion.div
@@ -64,9 +62,9 @@ const Products = () => {
             <span className="text-xs font-bold uppercase tracking-widest">100% Naturales & Artesanales</span>
           </div>
 
-          <h2 className="text-4xl md:text-5xl font-serif font-bold text-amber-900 mb-6">
+          <Heading className="text-4xl md:text-5xl font-serif font-bold text-amber-900 mb-6">
             Nuestros Productos
-          </h2>
+          </Heading>
           <p className="text-stone-600 text-lg max-w-2xl mx-auto leading-relaxed">
             Cada producto está elaborado artesanalmente con plantas recolectadas con respeto y preparadas con dedicación para tu bienestar.
           </p>
@@ -84,7 +82,7 @@ const Products = () => {
             className="grid md:grid-cols-2 lg:grid-cols-3 gap-8 xl:gap-10" 
           >
             {products.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard key={product.id} product={product} catalogo={products} />
             ))}
           </motion.div>
         )}

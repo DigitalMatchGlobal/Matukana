@@ -1,0 +1,222 @@
+// RECORRIDO DE COMPRA en un navegador real (Chromium + iPhone 13 WebKit) contra el sitio en
+// `npm run dev:local` (base local + MercadoPago falso). 46 puntos: agregar al carrito, validacion,
+// envio, pago aprobado, doble clic, rechazo y reintento, precio que cambia, volver atras desde MP,
+// token falso, y el celular. Crea pedidos ui+...@example.com y los borra al terminar.
+// Uso: node tienda-ui.cjs <carpeta-de-capturas>   (requiere Playwright: ver README)
+const pw = require('/Users/gramos/Documents/dev/WhatsAppBot_Rocket-web/node_modules/playwright');
+const { execSync } = require('node:child_process');
+const BASE = 'http://localhost:3021', OUT = process.argv[2];
+const env = Object.fromEntries(execSync('supabase status -o env', { cwd: '/Users/gramos/Documents/dev/Matukana', stdio: ['ignore', 'pipe', 'ignore'] }).toString().split('\n').map((l) => l.match(/^([A-Z_]+)="?(.*?)"?$/)).filter(Boolean).map((m) => [m[1], m[2]]));
+if (!/127\.0\.0\.1|localhost/.test(env.API_URL)) { console.error('La base no es local.'); process.exit(2); }
+const H = { apikey: env.SERVICE_ROLE_KEY, Authorization: 'Bearer ' + env.SERVICE_ROLE_KEY, 'Content-Type': 'application/json' };
+const db = async (path, opts = {}) => { const r = await fetch(env.API_URL + '/rest/v1/' + path, { ...opts, headers: { ...H, ...(opts.headers || {}) } }); const t = await r.text(); return t ? JSON.parse(t) : null; };
+
+let bien = 0, mal = 0;
+const ok = (d, c, x = '') => { if (c) { bien++; console.log('  ✓ ' + d); } else { mal++; console.log('  ✗ ' + d + (x ? '   → ' + x : '')); } };
+const titulo = (t) => console.log('\n' + t);
+
+const rellenar = async (page, n, metodo = 'Retiro en el local') => {
+  await page.fill('#fullName', 'Lucía Fernández');
+  await page.fill('#email', 'ui+' + n + '@example.com');
+  await page.fill('#phone', '387 4123456');
+  await page.getByText(metodo, { exact: false }).first().click();
+};
+
+(async () => {
+  const [p0] = await db('products?slug=eq.aceite-de-oregano&select=id,price_ars');
+  const [p1] = await db('products?slug=eq.agua-florida&select=id,price_ars');
+  const b = await pw.chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  const errores = []; page.on('pageerror', (e) => errores.push(String(e).slice(0, 140)));
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errores.push(m.text().slice(0, 140)); });
+  const creaciones = []; page.on('request', (r) => { if (r.url().includes('/api/create-order') && r.method() === 'POST') creaciones.push(r.url()); });
+  const badge = () => page.locator('a[aria-label^="Carrito"]').first().getAttribute('aria-label');
+
+  try {
+    // ───────────────────────────────────────────────
+    titulo('Agregar al carrito');
+    await page.goto(BASE + '/productos', { waitUntil: 'networkidle' });
+    ok('el carrito arranca vacío', (await badge()) === 'Carrito');
+    await page.getByRole('button', { name: /Agregar/ }).first().click();
+    await page.waitForTimeout(500);
+    ok('al agregar, el ícono del header muestra 1', (await badge()) === 'Carrito, 1 producto', await badge());
+    ok('aparece el aviso "Agregado al carrito"', await page.getByText('Agregado al carrito').first().isVisible());
+    await page.reload({ waitUntil: 'networkidle' });
+    ok('el carrito SOBREVIVE a recargar la página', (await badge()) === 'Carrito, 1 producto');
+    const ls = await page.evaluate(() => JSON.parse(localStorage.getItem('matukana:carrito:v1')));
+    ok('lo guardado trae producto, precio y cantidad', ls.length === 1 && ls[0].quantity === 1 && ls[0].price > 0);
+
+    // ───────────────────────────────────────────────
+    titulo('Carrito');
+    await page.goto(BASE + '/carrito', { waitUntil: 'networkidle' });
+    const precio = ls[0].price;
+    await page.getByRole('button', { name: /Una unidad más/ }).click();
+    await page.waitForTimeout(300);
+    ok('subir la cantidad a 2 recalcula el subtotal', (await page.locator('aside').innerText()).replace(/\./g, '').includes(String(precio * 2)), await page.locator('aside').innerText());
+    ok('hay una barra de avance hacia el envío gratis', await page.getByRole('progressbar').isVisible());
+    await page.screenshot({ path: OUT + '/ui-carrito.png' });
+    await page.getByRole('link', { name: /Continuar con la compra/ }).click();
+    await page.waitForURL('**/checkout');
+
+    // ───────────────────────────────────────────────
+    titulo('Checkout — validación (nada llega al servidor si está mal)');
+    await page.getByRole('button', { name: /Pagar con MercadoPago/ }).click();
+    await page.waitForTimeout(400);
+    ok('formulario vacío: marca los campos con error', (await page.locator('[aria-invalid="true"]').count()) >= 3);
+    ok('…el error se anuncia (role=alert)', (await page.locator('[role="alert"]').count()) >= 3);
+    ok('…y el foco va al primer campo con error', (await page.evaluate(() => document.activeElement?.id)) === 'fullName');
+    ok('…sin haber creado ningún pedido', creaciones.length === 0);
+
+    await page.fill('#fullName', 'Lucía Fernández');
+    await page.fill('#email', 'esto-no-es-un-mail');
+    await page.fill('#phone', '123');
+    await page.getByText('Envío a todo el país').click();
+    await page.getByRole('button', { name: /Pagar con MercadoPago/ }).click();
+    await page.waitForTimeout(300);
+    ok('email y teléfono inválidos + envío sin domicilio: marca los 5 campos', (await page.locator('[aria-invalid="true"]').count()) >= 5, String(await page.locator('[aria-invalid="true"]').count()));
+    ok('cada campo tiene su etiqueta asociada', (await page.getByLabel(/Calle y número/).count()) === 1 && (await page.getByLabel(/^Provincia/).count()) === 1);
+
+    // ───────────────────────────────────────────────
+    titulo('Checkout — el envío se calcula a la vista');
+    const aside = () => page.locator('aside').innerText();
+    await page.selectOption('#province', 'Córdoba');
+    await page.fill('#address', 'Av. Colón 1234'); await page.fill('#city', 'Córdoba');
+    ok('al interior, compra chica: muestra $ 30.000 de envío', /30\.000/.test(await aside()), await aside());
+    await page.getByText('Retiro en el local').click();
+    ok('retiro: el envío pasa a Gratis y desaparece el domicilio', /Gratis/.test(await aside()) && (await page.locator('#address').count()) === 0);
+    await page.getByText('Envío en la ciudad de Salta').click();
+    ok('envío en Salta: ciudad y provincia quedan fijadas en Salta', (await page.inputValue('#city')) === 'Salta' && (await page.inputValue('#province')) === 'Salta' && (await page.locator('#city').isDisabled()));
+    await page.screenshot({ path: OUT + '/ui-checkout.png', fullPage: true });
+
+    // ───────────────────────────────────────────────
+    titulo('Pago aprobado, de punta a punta');
+    await page.getByText('Retiro en el local').click();
+    await page.fill('#fullName', 'Lucía Fernández'); await page.fill('#email', 'ui+feliz@example.com'); await page.fill('#phone', '387 4123456');
+    const pagar = page.getByRole('button', { name: /Pagar con MercadoPago/ });
+    await pagar.dblclick();                                          // DOBLE clic a propósito
+    await page.waitForURL(/localhost:4555\/pagar\//, { timeout: 15000 });
+    ok('lo lleva a la página de pago de MercadoPago', true);
+    ok('MercadoPago muestra el total correcto', (await page.innerText('h2')).replace(/\./g, '').includes(String(precio * 2)), await page.innerText('h2'));
+    const pedidos = await db('orders?customer_email=eq.ui%2Bfeliz%40example.com&select=id,payment_status,order_number,total');
+    ok('el DOBLE clic creó UN solo pedido', pedidos.length === 1, String(pedidos.length));
+    ok('el pedido quedó pendiente de pago, con el total del servidor', pedidos[0]?.payment_status === 'pending' && Number(pedidos[0].total) === precio * 2);
+    const carritoLs = await page.evaluate(() => null).catch(() => null);
+
+    await page.click('#aprobar');
+    await page.waitForURL('**/pedido**', { timeout: 15000 });
+    await page.waitForSelector('text=¡Gracias por tu compra!', { timeout: 15000 });
+    ok('vuelve a /pedido y dice "¡Gracias por tu compra!"', true);
+    ok('muestra el número de pedido', await page.getByText(pedidos[0].order_number).first().isVisible());
+    ok('muestra los pasos del pedido (retiro: "Listo para retirar")', await page.getByText('Listo para retirar').isVisible());
+    ok('muestra la dirección de retiro', await page.getByText(/Ameghino 653/).first().isVisible());
+    await page.screenshot({ path: OUT + '/ui-pedido-pagado.png', fullPage: true });
+    const [pagado] = await db('orders?id=eq.' + pedidos[0].id + '&select=payment_status,order_status,paid_at');
+    ok('en la base: pagado y en preparación', pagado.payment_status === 'completed' && pagado.order_status === 'processing' && !!pagado.paid_at);
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+    ok('el carrito quedó VACÍO después de pagar', (await badge()) === 'Carrito');
+
+    // ───────────────────────────────────────────────
+    titulo('Pago rechazado y reintento (el caso real de MercadoPago)');
+    await page.goto(BASE + '/productos', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Agregar/ }).first().click();
+    await page.goto(BASE + '/checkout', { waitUntil: 'networkidle' });
+    await rellenar(page, 'rechazo');
+    await page.getByRole('button', { name: /Pagar con MercadoPago/ }).click();
+    await page.waitForURL(/localhost:4555\/pagar\//, { timeout: 15000 });
+    await page.click('#rechazar');
+    await page.waitForURL('**/pedido**', { timeout: 15000 });
+    await page.waitForSelector('text=El pago no se completó', { timeout: 15000 });
+    ok('vuelve y dice "El pago no se completó"', true);
+    ok('ofrece "Reintentar el pago"', await page.getByRole('button', { name: 'Reintentar el pago' }).isVisible());
+    const [rech] = await db('orders?customer_email=eq.ui%2Brechazo%40example.com&select=id,payment_status,order_status');
+    ok('el pedido NO se canceló: el pago falló, el pedido sigue abierto', rech.payment_status === 'failed' && rech.order_status === 'pending');
+    await page.screenshot({ path: OUT + '/ui-pedido-rechazado.png', fullPage: true });
+    await page.getByRole('button', { name: 'Reintentar el pago' }).click();
+    await page.waitForURL(/localhost:4555\/pagar\//, { timeout: 15000 });
+    await page.click('#aprobar');
+    await page.waitForSelector('text=¡Gracias por tu compra!', { timeout: 15000 });
+    const [rec] = await db('orders?id=eq.' + rech.id + '&select=payment_status,order_status');
+    ok('el segundo intento aprobado PAGA el mismo pedido', rec.payment_status === 'completed' && rec.order_status === 'processing');
+    ok('sigue habiendo un solo pedido de ese cliente', (await db('orders?customer_email=eq.ui%2Brechazo%40example.com&select=id')).length === 1);
+
+    // ───────────────────────────────────────────────
+    titulo('Un precio cambia mientras el cliente compra');
+    await page.goto(BASE + '/productos', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Agregar/ }).first().click();
+    const [carr] = await page.evaluate(() => JSON.parse(localStorage.getItem('matukana:carrito:v1')));
+    const viejo = carr.price;
+    await db('products?id=eq.' + carr.productId, { method: 'PATCH', body: JSON.stringify({ price_ars: viejo + 5000 }) });
+    await page.goto(BASE + '/carrito', { waitUntil: 'networkidle' });
+    await page.waitForSelector('text=Actualizamos tu carrito', { timeout: 8000 });
+    ok('al abrir el carrito avisa que el precio cambió', true);
+    ok('…y muestra el precio nuevo', (await page.locator('aside').innerText()).replace(/\./g, '').includes(String(viejo + 5000)));
+    await db('products?id=eq.' + carr.productId, { method: 'PATCH', body: JSON.stringify({ price_ars: viejo }) });
+
+    await page.evaluate(() => localStorage.setItem('matukana:carrito:v1', '[{"productId":"00000000-0000-4000-8000-000000000000","slug":"x","name":"Fantasma","price":10,"image":null,"quantity":1}]'));
+    await page.goto(BASE + '/checkout', { waitUntil: 'networkidle' });
+    await page.waitForSelector('text=ya no está disponible', { timeout: 8000 });
+    ok('un producto que ya no existe se saca y se avisa', true);
+    ok('…y el checkout queda como "nada para comprar"', await page.getByText('No hay nada para comprar').isVisible());
+    await page.evaluate(() => localStorage.setItem('matukana:carrito:v1', 'esto no es json'));
+    await page.goto(BASE + '/carrito', { waitUntil: 'networkidle' });
+    ok('un carrito corrupto en el navegador no rompe la página', await page.getByText('Tu carrito está vacío').isVisible());
+
+    // ───────────────────────────────────────────────
+    titulo('Volver atrás desde MercadoPago');
+    await page.evaluate(() => localStorage.removeItem('matukana:carrito:v1'));
+    await page.goto(BASE + '/productos', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /Agregar/ }).first().click();
+    await page.goto(BASE + '/checkout', { waitUntil: 'networkidle' });
+    await rellenar(page, 'atras');
+    await page.getByRole('button', { name: /Pagar con MercadoPago/ }).click();
+    await page.waitForURL(/localhost:4555\/pagar\//, { timeout: 15000 });
+    await page.goto(BASE + '/checkout', { waitUntil: 'networkidle' });   // el cliente "vuelve" sin pagar
+    await page.waitForSelector('text=Tenés un pedido sin pagar', { timeout: 8000 });
+    ok('con el carrito ya vacío, ofrece retomar el pedido sin pagar', true);
+    await page.getByRole('link', { name: /Ver mi pedido y pagar/ }).click();
+    await page.waitForSelector('text=Falta pagar tu pedido', { timeout: 8000 });
+    ok('lo lleva al pedido, que dice "Falta pagar" y ofrece "Pagar ahora"', await page.getByRole('button', { name: 'Pagar ahora' }).isVisible());
+
+    // ───────────────────────────────────────────────
+    titulo('Seguridad del enlace del pedido');
+    const url = page.url();
+    await page.goto(url.replace(/token=[^&]+/, 'token=' + 'a'.repeat(32)), { waitUntil: 'networkidle' });
+    ok('con un token falso no se ve el pedido', await page.getByText('No pudimos mostrar el pedido').isVisible());
+    ok('…ni se filtra el contenido', !(await page.content()).includes('Lucía'));
+
+    ok('sin errores de JavaScript en toda la sesión', errores.length === 0, errores.join(' | '));
+
+    // ───────────────────────────────────────────────
+    titulo('iPhone 13 (WebKit real)');
+    const w = await pw.webkit.launch();
+    const m = await (await w.newContext({ ...pw.devices['iPhone 13'] })).newPage();
+    await m.goto(BASE + '/productos', { waitUntil: 'networkidle' });
+    await m.getByRole('button', { name: /Agregar/ }).first().click();
+    await m.waitForTimeout(500);
+    const bm = await m.locator('a[aria-label^="Carrito"]').first().getAttribute('aria-label');
+    ok('el carrito se ve y cuenta en el celular', bm === 'Carrito, 1 producto', bm);
+    const caja = await m.locator('a[aria-label^="Carrito"]').first().boundingBox();
+    ok('el ícono del carrito es un blanco táctil de al menos 40 px', caja.width >= 40 && caja.height >= 40, caja.width + 'x' + caja.height);
+    await m.goto(BASE + '/carrito', { waitUntil: 'networkidle' });
+    ok('el carrito no tiene scroll horizontal', await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await m.screenshot({ path: OUT + '/ui-ios-carrito.png', fullPage: true });
+    await m.goto(BASE + '/checkout', { waitUntil: 'networkidle' });
+    await m.getByText('Envío a todo el país').click();
+    ok('el checkout no tiene scroll horizontal', await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    const tam = await m.evaluate(() => [...document.querySelectorAll('input:not([type=radio]), select, textarea')].map((e) => parseFloat(getComputedStyle(e).fontSize)));
+    ok('los campos tienen 16px+ (si no, iOS hace zoom al tocarlos)', tam.length > 0 && tam.every((x) => x >= 16), 'tamaños: ' + [...new Set(tam)].join(','));
+    await m.screenshot({ path: OUT + '/ui-ios-checkout.png', fullPage: true });
+    await w.close();
+  } catch (e) {
+    mal++; console.log('\n  ✗ se cortó: ' + (e.message || e).split('\n')[0]);
+    await page.screenshot({ path: OUT + '/ui-fallo.png', fullPage: true }).catch(() => {});
+  } finally {
+    await db('orders?customer_email=like.ui%2B*', { method: 'DELETE' }).catch(() => {});
+    const quedan = await db('orders?customer_email=like.ui%2B*&select=id').catch(() => []);
+    console.log('\nLimpieza: ' + (quedan?.length === 0 ? 'ningún pedido de prueba quedó ✓' : 'QUEDARON ' + quedan?.length + ' ✗'));
+    await b.close();
+  }
+  console.log('\nResultado: ' + bien + ' bien, ' + mal + ' mal');
+  process.exit(mal ? 1 : 0);
+})();

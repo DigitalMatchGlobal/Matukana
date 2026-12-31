@@ -2,15 +2,16 @@
 
 import { useRouter } from 'next/navigation';
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { LogOut, Package, Heart, Sparkles, MessageSquare, RefreshCcw, Image as ImageIcon, ExternalLink, LayoutDashboard } from 'lucide-react';
+import { ShoppingBag, LogOut, Package, Heart, Sparkles, Image as ImageIcon, ExternalLink, LayoutDashboard, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import InquiryCard from '@/components/admin/InquiryCard';
+import ConsultasManager from '@/components/admin/ConsultasManager';
 import ProductManager from '@/components/admin/ProductManager';
 import TherapyManager from '@/components/admin/TherapyManager';
 import ExperienceManager from '@/components/admin/ExperienceManager';
 import GalleryManager from '@/components/admin/GalleryManager';
+import OrderManager from '@/components/admin/OrderManager';
+import Ajustes from '@/components/admin/Ajustes';
 import CambiarPassword from '@/components/admin/CambiarPassword';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
@@ -20,8 +21,22 @@ const AdminDashboard = ({ onLogout }) => {
 
   const [inquiries, setInquiries] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("inquiries");
+  const [activeTab, setActiveTab] = useState("orders");
+  const [aPreparar, setAPreparar] = useState(0);
   const { toast } = useToast();
+
+  // Cuántos pedidos pagados esperan que los prepare: es el número que aparece en la pestaña.
+  const contarAPreparar = async () => {
+    const { count } = await supabase.from('orders').select('id', { count: 'exact', head: true })
+      .eq('payment_status', 'completed').eq('order_status', 'processing');
+    setAPreparar(count || 0);
+  };
+
+  useEffect(() => {
+    contarAPreparar();
+    const t = setInterval(contarAPreparar, 30000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     loadInquiries();
@@ -79,14 +94,14 @@ const AdminDashboard = ({ onLogout }) => {
     }
   };
 
-  const getStats = () => {
-    const total = inquiries.length;
-    const newCount = inquiries.filter(i => i.status === 'new').length;
-    const contacted = inquiries.filter(i => i.status === 'contacted').length;
-    return { total, newCount, contacted };
+  // En tandas: la lista de ids viaja en la URL y con cientos no entraría.
+  const cerrarConsultas = async (ids) => {
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await supabase.from('inquiries').update({ status: 'completed' }).in('id', ids.slice(i, i + 100));
+      if (error) { toast({ variant: "destructive", title: "Error al cerrar", description: error.message }); break; }
+    }
+    loadInquiries();
   };
-
-  const stats = getStats();
 
   const handleBackToSite = () => {
     router.push('/');
@@ -147,36 +162,7 @@ const AdminDashboard = ({ onLogout }) => {
 
       <main className="container mx-auto px-4 py-8">
         
-        {/* --- BIENVENIDA --- */}
-        <div className="mb-8">
-            <h2 className="text-2xl font-serif font-bold text-stone-800">
-                {getGreeting()}, Agustín.
-            </h2>
-            <p className="text-stone-500">Aquí tienes el resumen de hoy.</p>
-        </div>
-
-        {/* --- STATS CARDS --- */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-          <StatCard 
-            title="Total Consultas" 
-            value={stats.total} 
-            icon={<MessageSquare size={20} />} 
-            color="bg-blue-50 text-blue-700"
-          />
-          <StatCard 
-            title="Nuevas (Pendientes)" 
-            value={stats.newCount} 
-            icon={<Sparkles size={20} />} 
-            color="bg-amber-50 text-amber-700"
-            highlight={stats.newCount > 0}
-          />
-          <StatCard 
-            title="Contactadas" 
-            value={stats.contacted} 
-            icon={<RefreshCcw size={20} />} 
-            color="bg-green-50 text-green-700"
-          />
-        </div>
+        <h2 className="text-xl font-serif font-bold text-stone-800 mb-5">{getGreeting()}, Agustín.</h2>
 
         {/* --- CONTENIDO PRINCIPAL --- */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
@@ -184,51 +170,27 @@ const AdminDashboard = ({ onLogout }) => {
           {/* Navegación de Pestañas (Scrollable en móvil) */}
           <div className="w-full overflow-x-auto pb-2 no-scrollbar">
             <TabsList className="bg-white border border-stone-200 p-1.5 h-auto inline-flex min-w-max rounded-xl shadow-sm">
+                <TabItem value="orders" icon={<ShoppingBag size={16} />} label="Pedidos" badge={aPreparar} />
                 <TabItem value="inquiries" icon={<LayoutDashboard size={16} />} label="Consultas" />
                 <TabItem value="products" icon={<Package size={16} />} label="Productos" />
                 <TabItem value="therapies" icon={<Heart size={16} />} label="Terapias" />
                 <TabItem value="experiences" icon={<Sparkles size={16} />} label="Experiencias" />
                 <TabItem value="gallery" icon={<ImageIcon size={16} />} label="Galería" />
+                <TabItem value="settings" icon={<Settings size={16} />} label="Ajustes" />
             </TabsList>
           </div>
 
-          {/* --- PESTAÑA: CONSULTAS --- */}
-          <TabsContent value="inquiries" className="space-y-4 focus-visible:ring-0">
-            <div className="flex items-center justify-between">
-               <h3 className="text-lg font-bold text-stone-800 flex items-center gap-2">
-                  <MessageSquare size={18} className="text-stone-400" />
-                  Buzón de Mensajes
-               </h3>
-               <Button onClick={loadInquiries} variant="ghost" size="sm" className="h-8 w-8 p-0 rounded-full">
-                  <RefreshCcw size={14} className={loading ? 'animate-spin text-stone-400' : 'text-stone-400'} />
-               </Button>
-            </div>
-
-            {loading ? (
-               <div className="py-12 flex justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-amber-900"></div></div>
-            ) : inquiries.length === 0 ? (
-              <div className="bg-white rounded-xl shadow-sm border border-stone-100 p-12 text-center">
-                <div className="bg-stone-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <MessageSquare className="text-stone-300" size={32} />
-                </div>
-                <p className="text-stone-500 font-medium">No hay consultas pendientes</p>
-                <p className="text-stone-400 text-sm">Todo está al día por aquí.</p>
-              </div>
-            ) : (
-              <div className="grid gap-4">
-                {inquiries.map((inquiry) => (
-                  <InquiryCard
-                    key={inquiry.id}
-                    inquiry={inquiry}
-                    onStatusChange={updateInquiryStatus}
-                  />
-                ))}
-              </div>
-            )}
-          </TabsContent>
-
           {/* --- OTROS PANELES --- */}
           <div className="bg-white rounded-xl shadow-sm border border-stone-200 p-6 min-h-[400px]">
+            <TabsContent value="orders" className="mt-0 focus-visible:ring-0">
+                <OrderManager onCambio={contarAPreparar} />
+            </TabsContent>
+
+            <TabsContent value="inquiries" className="mt-0 focus-visible:ring-0">
+                <ConsultasManager consultas={inquiries} cargando={loading} onCambiarEstado={updateInquiryStatus}
+                  onCerrarVarias={cerrarConsultas} onActualizar={loadInquiries} />
+            </TabsContent>
+
             <TabsContent value="products" className="mt-0 focus-visible:ring-0">
                 <ProductManager />
             </TabsContent>
@@ -244,6 +206,10 @@ const AdminDashboard = ({ onLogout }) => {
             <TabsContent value="gallery" className="mt-0 focus-visible:ring-0">
                 <GalleryManager />
             </TabsContent>
+
+            <TabsContent value="settings" className="mt-0 focus-visible:ring-0">
+                <Ajustes />
+            </TabsContent>
           </div>
 
         </Tabs>
@@ -254,29 +220,16 @@ const AdminDashboard = ({ onLogout }) => {
 
 // --- COMPONENTES AUXILIARES PARA LIMPIEZA ---
 
-const StatCard = ({ title, value, icon, color, highlight }) => (
-    <motion.div 
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className={`bg-white p-5 rounded-xl shadow-sm border border-stone-100 flex items-center justify-between ${highlight ? 'ring-2 ring-amber-100' : ''}`}
-    >
-        <div>
-            <p className="text-xs font-bold text-stone-400 uppercase tracking-wider mb-1">{title}</p>
-            <p className="text-3xl font-bold text-stone-800">{value}</p>
-        </div>
-        <div className={`p-3 rounded-lg ${color}`}>
-            {icon}
-        </div>
-    </motion.div>
-);
-
-const TabItem = ({ value, icon, label }) => (
+const TabItem = ({ value, icon, label, badge }) => (
     <TabsTrigger 
         value={value} 
         className="flex items-center gap-2 px-5 py-2.5 rounded-lg data-[state=active]:bg-stone-900 data-[state=active]:text-white data-[state=active]:shadow-md transition-all duration-200 text-stone-600 font-medium"
     >
         {icon}
         <span>{label}</span>
+        {badge > 0 && (
+          <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-stone-900 text-[11px] font-bold flex items-center justify-center" aria-label={`${badge} para preparar`}>{badge}</span>
+        )}
     </TabsTrigger>
 );
 

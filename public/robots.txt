@@ -1,9 +1,13 @@
 User-agent: *
 Allow: /
 
-# Bloqueamos el admin para que no salga en Google
-Disallow: /admin/
-Disallow: /#admin
+# Lo que no tiene sentido que aparezca en Google: el panel, el carrito de cada visitante, el
+# checkout, la página de UN pedido (protegida por token) y la API.
+Disallow: /admin
+Disallow: /carrito
+Disallow: /checkout
+Disallow: /pedido
+Disallow: /api/
 
-# Enlace al mapa del sitio
+# Mapa del sitio (se genera solo, con los productos)
 Sitemap: https://vivematukana.com/sitemap.xml

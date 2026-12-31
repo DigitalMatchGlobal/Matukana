@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { CalendarDays, Clock, Info, X, Sparkles, RotateCw, Leaf } from 'lucide-react';
@@ -51,11 +52,15 @@ const TherapyCard = ({ therapy }) => {
           {/* Imagen */}
           <div className="w-full h-64 bg-gradient-to-b from-stone-50 to-white flex items-center justify-center p-6 relative pt-14"> 
             {therapy.images && therapy.images.length > 0 ? (
-              <img 
-                src={therapy.images[0]} 
-                alt={therapy.name} 
-                className="h-full w-full object-contain mix-blend-multiply transition-transform duration-700 group-hover:scale-105"
-              />
+              <div className="relative h-full w-full">
+                <Image
+                  src={therapy.images[0]}
+                  alt={therapy.name}
+                  fill
+                  sizes="(min-width: 1024px) 28vw, (min-width: 768px) 44vw, 90vw"
+                  className="object-contain mix-blend-multiply transition-transform duration-700 group-hover:scale-105"
+                />
+              </div>
             ) : (
                <div className="flex flex-col items-center justify-center text-stone-300">
                  <div className="p-4 bg-white rounded-full shadow-sm">

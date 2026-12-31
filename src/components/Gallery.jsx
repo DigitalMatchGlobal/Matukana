@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import { useInView } from "framer-motion";
 import { supabase } from "@/lib/customSupabaseClient";
@@ -10,6 +11,14 @@ import { Image as ImageIcon, X, ZoomIn, Loader2 } from "lucide-react";
 // --- SUB-COMPONENTE PARA CARGA OPTIMIZADA ---
 const LazyImage = ({ src, alt, onClick }) => {
   const [isLoaded, setIsLoaded] = useState(false);
+  const imgRef = useRef(null);
+
+  // Con datos del servidor la foto ya está en el HTML y puede terminar de
+  // cargar ANTES de que React hidrate. En ese caso el onLoad nunca llega, y la
+  // foto se quedaría en opacity-0 para siempre. Al montar se revisa si ya cargó.
+  useEffect(() => {
+    if (imgRef.current?.complete) setIsLoaded(true);
+  }, []);
 
   return (
     <motion.div
@@ -31,13 +40,16 @@ const LazyImage = ({ src, alt, onClick }) => {
         )}
 
         {/* 2. Imagen Real */}
-        <img
+        <Image
+          ref={imgRef}
           src={src}
           alt={alt}
-          loading="lazy"
-          decoding="async" // Ayuda al navegador a no bloquear el renderizado
+          width={0}
+          height={0}
+          sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
           onLoad={() => setIsLoaded(true)}
-          className={`w-full h-auto object-cover transition-all duration-700 group-hover:scale-110 
+          style={{ width: '100%', height: 'auto' }}
+          className={`object-cover transition-all duration-700 group-hover:scale-110 
             ${isLoaded ? "opacity-100 blur-0" : "opacity-0 blur-sm"}`} // Efecto "Blur-up"
         />
 
@@ -63,11 +75,11 @@ const LazyImage = ({ src, alt, onClick }) => {
 };
 
 // --- COMPONENTE PRINCIPAL ---
-const Gallery = () => {
+const Gallery = ({ initialImages = null }) => {
   const ref = React.useRef(null);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
-  const [images, setImages] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [images, setImages] = useState(initialImages ?? []);
+  const [loading, setLoading] = useState(initialImages === null);
   const [selectedImage, setSelectedImage] = useState(null);
   
   // Estado para controlar qué tab está activo realmente
@@ -216,9 +228,13 @@ const Gallery = () => {
               className="w-full max-w-5xl max-h-[90vh] flex flex-col md:flex-row bg-stone-900 rounded-lg overflow-hidden shadow-2xl"
             >
               <div className="flex-1 bg-black flex items-center justify-center relative">
-                 <img
+                 <Image
                   src={selectedImage.image_url}
                   alt={selectedImage.title}
+                  width={1600}
+                  height={1200}
+                  sizes="(min-width: 1024px) 70vw, 100vw"
+                  style={{ width: 'auto', height: 'auto' }}
                   className="max-w-full max-h-[50vh] md:max-h-[90vh] object-contain"
                 />
               </div>

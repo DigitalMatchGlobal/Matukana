@@ -21,6 +21,12 @@
     overscroll-behavior-y: none;
   }
 
+  /* El header es fijo (~85 px): sin esto, un enlace a /#contacto deja el título
+     de la sección tapado por la barra. */
+  section[id] {
+    scroll-margin-top: 90px;
+  }
+
   h1, h2, h3, h4, h5, h6 {
     @apply font-bold;
   }

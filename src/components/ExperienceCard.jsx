@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { MessageCircle, Calendar, Clock, Info, X, Sparkles, RotateCw, MapPin, Users } from 'lucide-react';
@@ -87,11 +88,15 @@ const ExperienceCard = ({ experience }) => {
           {/* Imagen */}
           <div className="w-full h-60 bg-gradient-to-b from-stone-50 to-white flex items-center justify-center p-6 relative pt-14"> 
             {experience.images && experience.images.length > 0 ? (
-              <img 
-                src={experience.images[0]} 
-                alt={experience.name} 
-                className="h-full w-full object-cover rounded-lg shadow-sm transition-transform duration-700 group-hover:scale-105"
-              />
+              <div className="relative h-full w-full rounded-lg overflow-hidden shadow-sm">
+                <Image
+                  src={experience.images[0]}
+                  alt={experience.name}
+                  fill
+                  sizes="(min-width: 1024px) 28vw, (min-width: 768px) 44vw, 90vw"
+                  className="object-cover transition-transform duration-700 group-hover:scale-105"
+                />
+              </div>
             ) : (
                <div className="flex flex-col items-center justify-center text-stone-300">
                   <div className="p-4 bg-white rounded-full shadow-sm">

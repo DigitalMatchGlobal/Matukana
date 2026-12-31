@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useRef } from 'react';
 import { motion, useScroll, useTransform, useInView } from 'framer-motion';
 import { Leaf, Quote } from 'lucide-react';
@@ -85,13 +86,12 @@ const AboutAgustin = () => {
             >
                 <div className="relative aspect-[4/5] rounded-3xl overflow-hidden shadow-2xl border-8 border-white bg-stone-200">
                     {/* OPTIMIZACIÓN APLICADA: Usamos la función getOptimizedImage */}
-                    <img 
-                        src={getOptimizedImage(imageUrl, 600)} 
+                    <Image
+                        src={getOptimizedImage(imageUrl, 600)}
                         alt="Agustín en la naturaleza"
-                        loading="lazy"
-                        width="450" // Evita saltos de layout
-                        height="560"
-                        className="w-full h-full object-cover scale-110 hover:scale-100 transition-transform duration-1000"
+                        fill
+                        sizes="(min-width: 768px) 448px, 90vw"
+                        className="object-cover scale-110 hover:scale-100 transition-transform duration-1000"
                     />
                     
                     <div className="absolute inset-0 bg-gradient-to-t from-amber-900/40 to-transparent"></div>

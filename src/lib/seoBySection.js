@@ -5,11 +5,13 @@
 // buenos textos y entran tal cual el día que cada sección sea una ruta propia
 // (/terapias, /productos, …), que es cuando este SEO empieza a valer.
 
+import { TIENDA } from '@/config/tienda';
+
 export const seoBySection = {
   inicio: {
     title: 'Matukana | Bienestar, masajes y terapias holísticas en Salta',
     description:
-      'Masajes terapéuticos, terapias holísticas y medicina natural en el centro de Salta. Lunes a viernes de 12 a 20 hs. Turnos por WhatsApp.',
+      'Masajes terapéuticos, terapias holísticas y medicina natural en el centro de Salta. ' + TIENDA.horario.texto + '. Turnos por WhatsApp.',
   },
   'sobre-agustin': {
     title: 'Sobre Agustín | Matukana',
@@ -39,6 +41,6 @@ export const seoBySection = {
   contacto: {
     title: 'Contacto | Matukana (Salta) | Turnos por WhatsApp',
     description:
-      'Ubicación: Ameghino 653 (Hotel Inkai, 2° piso), Salta. Lunes a viernes 12 a 20 hs. WhatsApp +54 9 3874 83-3177. Instagram @vive.matukana.',
+      'Ubicación: Ameghino 653 (Hotel Inkai, 2° piso), Salta. ' + TIENDA.horario.texto + '. WhatsApp +54 9 3874 83-3177. Instagram @vive.matukana.',
   },
 };

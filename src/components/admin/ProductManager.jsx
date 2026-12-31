@@ -2,11 +2,14 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Pencil, Trash2, Save, Search, Star, Package, DollarSign, Tag, FileText } from 'lucide-react';
+import { Plus, Pencil, Trash2, Save, Search, Star, Package, DollarSign, Tag, FileText, EyeOff, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
 import ImageUploader from './ImageUploader';
+import KitEditor from './KitEditor';
+import { componentesDe, esKit, unidadesDe } from '@/lib/tienda/kits';
+import { formatARS } from '@/lib/tienda/dinero';
 import {
   Dialog,
   DialogContent,
@@ -34,17 +37,20 @@ const ProductManager = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [armandoKit, setArmandoKit] = useState(false);
   const { toast } = useToast();
 
   // Estado del formulario unificado
   const [formData, setFormData] = useState({
     name: '',
     description: '',
-    price: '',
+    price_ars: '',  // pesos, sólo dígitos: es el precio que se COBRA (el texto "$24.000" lo arma la base)
     use_text: '', // Campo específico de tu DB
     details: '',  // Campo específico de tu DB (reverso)
     featured: false, // Campo específico de tu DB
-    images: []
+    is_active: true, // visible en la tienda
+    images: [],
+    kit_items: []
   });
 
   useEffect(() => {
@@ -85,12 +91,15 @@ const ProductManager = () => {
     setFormData({
       name: '',
       description: '',
-      price: '',
+      price_ars: '',
       use_text: '',
       details: '',
       featured: false,
-      images: []
+      is_active: true,
+      images: [],
+      kit_items: []
     });
+    setArmandoKit(false);
     setEditingProduct(null);
   };
 
@@ -100,12 +109,16 @@ const ProductManager = () => {
       setFormData({
         name: product.name,
         description: product.description || '',
-        price: product.price || '',
+        // si el producto es anterior a la tienda y no tiene número, se toma del texto ("$24.000" → 24000)
+        price_ars: product.price_ars != null ? String(Math.round(Number(product.price_ars))) : String(product.price || '').replace(/\D/g, ''),
         use_text: product.use_text || '',
         details: product.details || '',
         featured: product.featured || false,
-        images: product.images || []
+        is_active: product.is_active !== false,
+        images: product.images || [],
+        kit_items: componentesDe(product)
       });
+      setArmandoKit(esKit(product));
     } else {
       resetForm();
     }
@@ -113,16 +126,30 @@ const ProductManager = () => {
   };
 
   const handleSave = async () => {
-    if (!formData.name || !formData.price) {
-        toast({ variant: "destructive", title: "Faltan datos", description: "Nombre y precio son obligatorios." });
+    const precio = Number(formData.price_ars);
+    if (!formData.name.trim() || !Number.isFinite(precio) || precio <= 0) {
+        toast({ variant: "destructive", title: "Faltan datos", description: "El nombre es obligatorio y el precio tiene que ser un número mayor a cero." });
         return;
     }
+    const kit = armandoKit ? componentesDe(formData) : [];
+    if (armandoKit && unidadesDe({ kit_items: kit }) < 2) {
+        toast({ variant: "destructive", title: "Falta el contenido", description: "Un kit lleva al menos 2 unidades." });
+        return;
+    }
+    const enKit = editingProduct && kit.length && products.find((p) => componentesDe(p).some((c) => c.product_id === editingProduct.id));
+    if (enKit) {
+        toast({ variant: "destructive", title: "No puede ser un kit", description: `Este producto forma parte de "${enKit.name}".` });
+        return;
+    }
+    // Se manda el NÚMERO; el texto "$24.000" que muestra el sitio lo arma la base. Así no pueden quedar
+    // desincronizados el precio que se muestra y el que se cobra.
+    const datos = { ...formData, name: formData.name.trim(), price_ars: precio, kit_items: kit };
 
     try {
       if (editingProduct) {
         const { error } = await supabase
           .from('products')
-          .update(formData)
+          .update(datos)
           .eq('id', editingProduct.id);
         
         if (error) throw error;
@@ -130,7 +157,7 @@ const ProductManager = () => {
       } else {
         const { error } = await supabase
           .from('products')
-          .insert([formData]);
+          .insert([datos]);
         
         if (error) throw error;
         toast({ title: "Producto creado", description: "Nuevo producto añadido al catálogo." });
@@ -146,6 +173,12 @@ const ProductManager = () => {
   };
 
   const handleDelete = async (id) => {
+    // Borrarlo dejaría un kit incompleto, que la tienda no podría vender.
+    const enKit = products.find((p) => componentesDe(p).some((c) => c.product_id === id));
+    if (enKit) {
+      toast({ variant: "destructive", title: "No se puede borrar", description: `Forma parte del kit "${enKit.name}". Sacalo del kit primero.` });
+      return;
+    }
     try {
       const { error } = await supabase
         .from('products')
@@ -265,16 +298,19 @@ const ProductManager = () => {
                     />
                 </div>
                 <div className="space-y-2">
-                    <label className="text-xs font-bold text-stone-500 uppercase tracking-wider">Precio</label>
+                    <label htmlFor="prod-precio" className="text-xs font-bold text-stone-500 uppercase tracking-wider">Precio (en pesos)</label>
                     <div className="relative">
                         <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" size={14} />
                         <input
-                            value={formData.price}
-                            onChange={(e) => setFormData({...formData, price: e.target.value})}
-                            className="w-full pl-8 p-2.5 bg-stone-50 border border-stone-200 rounded-lg text-sm focus:ring-2 focus:ring-amber-500 outline-none transition-all"
-                            placeholder="0.00"
+                            id="prod-precio"
+                            inputMode="numeric"
+                            value={formData.price_ars}
+                            onChange={(e) => setFormData({...formData, price_ars: e.target.value.replace(/\D/g, '')})}
+                            className="w-full pl-8 p-2.5 bg-stone-50 border border-stone-200 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-amber-500 outline-none transition-all"
+                            placeholder="24000"
                         />
                     </div>
+                    <p className="text-[11px] text-stone-400">Sólo números, sin puntos ni signos. Es el precio que se cobra.</p>
                 </div>
             </div>
 
@@ -287,6 +323,7 @@ const ProductManager = () => {
                         maxImages={4}
                         bucketName="media"
                         folderPath="products"
+                        encuadre
                     />
                 </div>
             </div>
@@ -325,6 +362,18 @@ const ProductManager = () => {
                 />
             </div>
 
+            {/* Kit */}
+            <div className="space-y-3 p-4 bg-stone-50 border border-stone-200 rounded-lg">
+              <label className="flex items-center gap-2 text-sm font-medium text-stone-800">
+                <input type="checkbox" checked={armandoKit} onChange={(e) => setArmandoKit(e.target.checked)} className="h-4 w-4 accent-amber-800" />
+                Es un kit
+              </label>
+              {armandoKit && (
+                <KitEditor items={formData.kit_items} productos={products} productoId={editingProduct?.id} precio={formData.price_ars}
+                  onChange={(kit_items) => setFormData((p) => ({ ...p, kit_items }))} />
+              )}
+            </div>
+
             {/* Switch Destacado */}
             <div className="flex items-center gap-3 p-4 bg-amber-50 border border-amber-100 rounded-lg cursor-pointer hover:bg-amber-100/50 transition-colors" onClick={() => setFormData({...formData, featured: !formData.featured})}>
                 <div className={`w-10 h-6 rounded-full relative transition-colors duration-300 ${formData.featured ? 'bg-amber-600' : 'bg-stone-300'}`}>
@@ -332,6 +381,26 @@ const ProductManager = () => {
                 </div>
                 <span className="text-sm font-medium text-amber-900 select-none">Destacar en Portada</span>
             </div>
+
+            {/* Switch Visible en la tienda */}
+            <div role="switch" aria-checked={formData.is_active} tabIndex={0}
+                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setFormData({...formData, is_active: !formData.is_active}); } }}
+                className="flex items-center gap-3 p-4 bg-stone-50 border border-stone-200 rounded-lg cursor-pointer hover:bg-stone-100 transition-colors"
+                onClick={() => setFormData({...formData, is_active: !formData.is_active})}>
+                <div className={`w-10 h-6 rounded-full relative transition-colors duration-300 shrink-0 ${formData.is_active ? 'bg-green-600' : 'bg-stone-300'}`}>
+                    <div className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform duration-300 ${formData.is_active ? 'translate-x-4' : ''}`}></div>
+                </div>
+                <div className="select-none">
+                    <p className="text-sm font-medium text-stone-800">Visible en la tienda</p>
+                    <p className="text-xs text-stone-500">{formData.is_active ? 'Se ve en el sitio y se puede comprar.' : 'Oculto: no se ve ni se puede comprar, pero no se borra.'}</p>
+                </div>
+            </div>
+
+            {editingProduct?.slug && (
+              <a href={`/productos/${editingProduct.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs text-amber-800 hover:underline">
+                <ExternalLink size={12} /> Ver cómo queda en el sitio (/productos/{editingProduct.slug})
+              </a>
+            )}
 
           </div>
 
@@ -374,8 +443,16 @@ const ProductCard = ({ product, onEdit, onDelete, onToggleFeatured }) => {
 
         {/* Precio Flotante */}
         <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-md px-3 py-1 rounded-full shadow-sm text-stone-900 font-bold text-sm border border-white/50">
-            {product.price}
+            {Number(product.price_ars) > 0 ? formatARS(product.price_ars) : product.price}
         </div>
+        {esKit(product) && (
+          <div className="absolute bottom-3 right-3 bg-amber-800 text-white text-[11px] font-bold px-2.5 py-1 rounded-full">Kit · {unidadesDe(product)} un.</div>
+        )}
+        {product.is_active === false && (
+          <div className="absolute bottom-3 left-3 bg-stone-900/85 text-white text-[11px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5">
+            <EyeOff size={12} /> Oculto en la tienda
+          </div>
+        )}
 
         {/* Estrella Destacado */}
         <button 

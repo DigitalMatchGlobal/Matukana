@@ -1,12 +1,75 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Plus, X, ArrowLeft, ArrowRight, Upload, Loader2 } from 'lucide-react';
+import { X, ArrowLeft, ArrowRight, Upload, Loader2, Crop } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/customSupabaseClient';
+import EncuadreImagen from './EncuadreImagen';
 
-const ImageUploader = ({ images = [], onChange, maxImages = 2, bucketName = 'media', folderPath = 'productos' }) => {
+// Regla de la casa (AGENTS.md, "Imágenes, tráfico y caché"): nunca se guarda el
+// original que sube el usuario. Una foto de celular pesa 3-6 MB y la bajaría cada
+// visita. Se achica en el navegador antes de subirla: lado mayor 1600 px, sin
+// recortar, JPEG calidad 82 (~150 KB).
+//
+// Es del lado del cliente porque este panel sube directo a Storage, no hay
+// servidor en el medio.
+const LADO_MAX = 1600;
+const CALIDAD = 0.82;
+
+async function optimizarImagen(file) {
+  // El GIF se deja tal cual: pasarlo por un canvas le quita la animación.
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+
+  try {
+    // 'from-image' respeta la rotación EXIF: una foto vertical de celular no
+    // termina acostada.
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const escala = Math.min(1, LADO_MAX / Math.max(bitmap.width, bitmap.height));
+    const w = Math.round(bitmap.width * escala);
+    const h = Math.round(bitmap.height * escala);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    // JPEG no tiene transparencia: sin fondo, un PNG con alfa saldría con negro.
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    bitmap.close?.();
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', CALIDAD));
+    // Si ya era chica y liviana, el original gana.
+    if (!blob || (escala === 1 && blob.size >= file.size)) return file;
+    return blob;
+  } catch {
+    // Si el navegador no puede procesarla, se sube como vino: mejor eso que
+    // bloquearle la carga a Agus.
+    return file;
+  }
+}
+
+const controlFoto = 'h-8 w-8 rounded flex items-center justify-center text-stone-600 hover:bg-stone-200 disabled:opacity-30 disabled:hover:bg-transparent';
+
+const ImageUploader = ({ images = [], onChange, maxImages = 2, bucketName = 'media', folderPath = 'productos', encuadre = false }) => {
   const [uploading, setUploading] = useState(false);
+  const [encuadrando, setEncuadrando] = useState(null); // índice de la foto
+
+  // Nombre único (uuid) y sin pisar nunca: la URL no cambia de contenido, por eso puede
+  // cachearse un año. Cambiar o reencuadrar una foto = subir otra.
+  const subir = async (archivo, ext) => {
+    const filePath = `${folderPath}/${crypto.randomUUID()}.${ext}`;
+    const { error } = await supabase.storage
+      .from(bucketName)
+      .upload(filePath, archivo, { cacheControl: '31536000', upsert: false, contentType: archivo.type });
+    if (error) throw error;
+    return supabase.storage.from(bucketName).getPublicUrl(filePath).data.publicUrl;
+  };
+
+  const guardarEncuadre = async (blob) => {
+    const nueva = await subir(blob, 'jpg');
+    onChange(images.map((u, n) => (n === encuadrando ? nueva : u)));
+  };
 
   const handleFileUpload = async (event) => {
     try {
@@ -20,25 +83,14 @@ const ImageUploader = ({ images = [], onChange, maxImages = 2, bucketName = 'med
 
       setUploading(true);
 
-      // 1. Generar nombre único para evitar duplicados
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
-      const filePath = `${folderPath}/${fileName}`;
+      // 1. Optimizar ANTES de subir (nunca se guarda el original)
+      const archivo = await optimizarImagen(file);
+      const ext = archivo.type === 'image/jpeg' ? 'jpg' : (file.name.split('.').pop() || 'bin').toLowerCase();
 
-      // 2. Subir a Supabase Storage
-      const { error: uploadError } = await supabase.storage
-        .from(bucketName)
-        .upload(filePath, file);
-
-      if (uploadError) throw uploadError;
-
-      // 3. Obtener URL Pública
-      const { data } = supabase.storage
-        .from(bucketName)
-        .getPublicUrl(filePath);
+      const publicUrl = await subir(archivo, ext);
 
       // 4. Actualizar el estado con la nueva URL
-      onChange([...images, data.publicUrl]);
+      onChange([...images, publicUrl]);
 
     } catch (error) {
       console.error('Error subiendo imagen:', error);
@@ -99,60 +151,50 @@ const ImageUploader = ({ images = [], onChange, maxImages = 2, bucketName = 'med
                     <Upload size={16} className="text-stone-500" />
                 )}
                 <span className="text-sm text-stone-600 font-medium">
-                    {uploading ? 'Procesando...' : 'Cargar imagen desde PC'}
+                    {uploading ? 'Procesando...' : 'Cargar imagen'}
                 </span>
             </div>
           </label>
         </div>
       )}
 
-      {/* Grid de Imágenes (Mantenemos tu lógica visual que estaba excelente) */}
       {images.length > 0 && (
         <div className="grid grid-cols-2 gap-3 mt-2">
           {images.map((url, idx) => (
-            <div key={idx} className="relative group aspect-video bg-stone-100 rounded-md overflow-hidden border border-stone-200 shadow-sm">
-              <img src={url} alt={`Producto ${idx + 1}`} className="w-full h-full object-cover" />
-              
-              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                {idx > 0 && (
-                  <button 
-                    onClick={() => handleMove(idx, 'left')}
-                    className="p-1.5 bg-white/20 hover:bg-white/40 text-white rounded backdrop-blur-sm"
-                    type="button"
-                    title="Mover a la izquierda"
-                  >
-                    <ArrowLeft size={16} />
-                  </button>
-                )}
-                
-                <button 
-                  onClick={() => handleRemove(idx)}
-                  className="p-1.5 bg-red-500/80 hover:bg-red-600 text-white rounded backdrop-blur-sm"
-                  type="button"
-                  title="Eliminar imagen"
-                >
-                  <X size={16} />
-                </button>
+            <div key={url} className="rounded-md overflow-hidden border border-stone-200 bg-white shadow-sm">
+              <div className={`relative ${encuadre ? 'aspect-square bg-white' : 'aspect-video bg-stone-100'}`}>
+                <img src={url} alt={`Foto ${idx + 1}`} className={`w-full h-full ${encuadre ? 'object-contain' : 'object-cover'}`} />
+                <div className="absolute top-1 left-1 bg-black/50 text-white text-[10px] px-1.5 py-0.5 rounded-full">
+                  #{idx + 1}
+                </div>
+              </div>
 
-                {idx < images.length - 1 && (
-                  <button 
-                    onClick={() => handleMove(idx, 'right')}
-                    className="p-1.5 bg-white/20 hover:bg-white/40 text-white rounded backdrop-blur-sm"
-                    type="button"
-                    title="Mover a la derecha"
-                  >
-                    <ArrowRight size={16} />
+              {/* Controles siempre a la vista: en el celular no hay "pasar el mouse". */}
+              <div className="flex items-center justify-between gap-1 border-t border-stone-200 bg-stone-50 p-1">
+                <div className="flex">
+                  <button type="button" onClick={() => handleMove(idx, 'left')} disabled={idx === 0} className={controlFoto} aria-label={`Mover la foto ${idx + 1} antes`} title="Mover antes">
+                    <ArrowLeft size={15} />
                   </button>
-                )}
+                  <button type="button" onClick={() => handleMove(idx, 'right')} disabled={idx === images.length - 1} className={controlFoto} aria-label={`Mover la foto ${idx + 1} después`} title="Mover después">
+                    <ArrowRight size={15} />
+                  </button>
+                </div>
+                <button type="button" onClick={() => handleRemove(idx)} className={`${controlFoto} !text-red-600 hover:!bg-red-50`} aria-label={`Eliminar la foto ${idx + 1}`} title="Eliminar">
+                  <X size={15} />
+                </button>
               </div>
-              
-              {/* Badge de orden */}
-              <div className="absolute top-1 left-1 bg-black/50 text-white text-[10px] px-1.5 py-0.5 rounded-full">
-                #{idx + 1}
-              </div>
+              {encuadre && (
+                <button type="button" onClick={() => setEncuadrando(idx)} className="w-full h-9 flex items-center justify-center gap-1.5 text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200">
+                  <Crop size={13} /> Encuadrar
+                </button>
+              )}
             </div>
           ))}
         </div>
+      )}
+
+      {encuadrando !== null && images[encuadrando] && (
+        <EncuadreImagen url={images[encuadrando]} onCerrar={() => setEncuadrando(null)} onGuardar={guardarEncuadre} />
       )}
       
       {images.length === 0 && (
@@ -161,15 +203,11 @@ const ImageUploader = ({ images = [], onChange, maxImages = 2, bucketName = 'med
           </div>
       )}
 
-      {/* AQUÍ AGREGAMOS EL RECORDATORIO TÉCNICO */}
-      <div className="text-[11px] text-stone-500 bg-amber-50/50 p-2 rounded border border-amber-100/50">
-        <p className="font-medium text-amber-900/80">Recomendaciones:</p>
-        <ul className="list-disc list-inside mt-1 space-y-0.5">
-            <li>Formato: <strong>Horizontal (16:9)</strong></li>
-            <li>Tamaño ideal: <strong>1280 x 720 px</strong></li>
-            <li>Archivos: .jpg o .webp (Máx 2MB)</li>
-        </ul>
-      </div>
+      <p className="text-[11px] text-stone-500 bg-amber-50/50 p-2 rounded border border-amber-100/50">
+        {encuadre
+          ? 'Sirve cualquier foto del celular: se achica sola al subirla. Con “Encuadrar” la acomodás en el cuadrado.'
+          : 'Conviene una foto horizontal. Se achica sola al subirla.'}
+      </p>
       
     </div>
   );

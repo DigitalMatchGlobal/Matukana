@@ -7,11 +7,11 @@ import { Sparkles } from 'lucide-react';
 import TherapyCard from '@/components/TherapyCard';
 import { supabase } from '@/lib/customSupabaseClient';
 
-const Therapies = () => {
+const Therapies = ({ initialTherapies = null, as: Heading = 'h2', compact = false }) => {
   const ref = React.useRef(null);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
-  const [therapies, setTherapies] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [therapies, setTherapies] = useState(initialTherapies ?? []);
+  const [loading, setLoading] = useState(initialTherapies === null);
 
   useEffect(() => {
     const fetchTherapies = async () => {
@@ -40,7 +40,7 @@ const Therapies = () => {
   };
 
   return (
-    <section id="terapias" className="py-24 px-4 bg-stone-50/30" ref={ref}>
+    <section id="terapias" className={`${compact ? "pt-6 pb-24" : "py-24"} px-4 bg-stone-50/30`} ref={ref}>
       <div className="container mx-auto max-w-7xl">
         
         {/* Encabezado Estilo Boutique (Igual que Productos) */}
@@ -56,9 +56,9 @@ const Therapies = () => {
             <span className="text-xs font-bold uppercase tracking-widest">Relajación & Sanación</span>
           </div>
 
-          <h2 className="text-4xl md:text-5xl font-serif font-bold text-amber-900 mb-6">
+          <Heading className="text-4xl md:text-5xl font-serif font-bold text-amber-900 mb-6">
             Terapias y Masajes
-          </h2>
+          </Heading>
           <p className="text-stone-600 text-lg max-w-2xl mx-auto leading-relaxed">
             Espacios sagrados de sanación donde el cuerpo, la mente y el alma encuentran su equilibrio natural a través de técnicas ancestrales.
           </p>

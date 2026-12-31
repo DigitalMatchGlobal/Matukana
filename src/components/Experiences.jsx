@@ -7,11 +7,22 @@ import { MapPin } from 'lucide-react'; // Icono de mapa para experiencias
 import ExperienceCard from '@/components/ExperienceCard';
 import { supabase } from '@/lib/customSupabaseClient';
 
-const Experiences = () => {
+// Las que tienen fecha primero, por fecha ascendente; las demás al final.
+const ordenar = (lista) =>
+  [...lista].sort((a, b) => {
+    if (a.date && !b.date) return -1;
+    if (!a.date && b.date) return 1;
+    if (a.date && b.date) return new Date(a.date) - new Date(b.date);
+    return 0;
+  });
+
+const Experiences = ({ initialExperiences = null, as: Heading = 'h2', compact = false }) => {
   const ref = React.useRef(null);
   const isInView = useInView(ref, { once: true, margin: "-100px" });
-  const [experiences, setExperiences] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [experiences, setExperiences] = useState(
+    initialExperiences ? ordenar(initialExperiences) : []
+  );
+  const [loading, setLoading] = useState(initialExperiences === null);
 
   useEffect(() => {
     const fetchExperiences = async () => {
@@ -21,16 +32,7 @@ const Experiences = () => {
         .select('*')
         .order('date', { ascending: true }); 
       
-      if (!error && data) {
-        // Tu lógica de ordenamiento es perfecta, la mantenemos
-        const sorted = data.sort((a, b) => {
-           if (a.date && !b.date) return -1;
-           if (!a.date && b.date) return 1;
-           if (a.date && b.date) return new Date(a.date) - new Date(b.date);
-           return 0;
-        });
-        setExperiences(sorted);
-      }
+      if (!error && data) setExperiences(ordenar(data));
       setLoading(false);
     };
 
@@ -48,7 +50,7 @@ const Experiences = () => {
   };
 
   return (
-    <section id="experiencias" className="py-24 px-4 bg-stone-50" ref={ref}>
+    <section id="experiencias" className={`${compact ? "pt-6 pb-24" : "py-24"} px-4 bg-stone-50`} ref={ref}>
       <div className="container mx-auto max-w-7xl">
         
         {/* Encabezado Estilo Boutique */}
@@ -64,9 +66,9 @@ const Experiences = () => {
             <span className="text-xs font-bold uppercase tracking-widest">Comunidad & Naturaleza</span>
           </div>
 
-          <h2 className="text-4xl md:text-5xl font-serif font-bold text-amber-900 mb-6">
+          <Heading className="text-4xl md:text-5xl font-serif font-bold text-amber-900 mb-6">
             Calendario de Experiencias
-          </h2>
+          </Heading>
           <p className="text-stone-600 text-lg max-w-2xl mx-auto leading-relaxed">
             Próximas fechas para vivir encuentros profundos, retiros y talleres en sintonía con los ciclos naturales.
           </p>

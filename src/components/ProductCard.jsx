@@ -1,16 +1,26 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { MessageCircle, Star, Leaf, RotateCw, Info, X, Sparkles } from 'lucide-react';
+import Link from 'next/link';
+import { MessageCircle, Star, Leaf, RotateCw, Info, X, Sparkles, ShoppingBag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
 import { getOptimizedImage } from '@/lib/utils'; // IMPORTANTE: Importamos la utilidad
+import { useCarrito } from '@/components/tienda/CarritoProvider';
+import { formatARS } from '@/lib/tienda/dinero';
+import { detalleKit, esKit } from '@/lib/tienda/kits';
 
-const ProductCard = ({ product }) => {
+const ProductCard = ({ product, catalogo }) => {
+  const kit = esKit(product) ? detalleKit(product, catalogo) : null;
   const { toast } = useToast();
+  const { agregar } = useCarrito();
   const [isFlipped, setIsFlipped] = useState(false);
+
+  // Se vende sólo si tiene precio numérico: el que se muestra es el mismo que se cobra.
+  const comprable = Number(product.price_ars) > 0 && product.is_active !== false;
 
   // Aseguramos la URL optimizada aquí mismo (ancho 500px es perfecto para cards)
   const imageUrl = product.images && product.images.length > 0 
@@ -28,7 +38,13 @@ const ProductCard = ({ product }) => {
   };
 
   return (
-    <div className="group h-[550px] perspective-1000 relative"> 
+    <div className="group h-[580px] perspective-1000 relative"> 
+
+      {kit && (
+        <div className={`absolute left-4 z-20 bg-amber-800 text-white text-[10px] font-bold px-2.5 py-1 rounded-full shadow-md ${product.featured ? 'top-12' : 'top-4'}`}>
+          Kit · {kit.unidades} productos
+        </div>
+      )}
 
       {product.featured && (
         <div className="absolute top-4 left-4 z-20 bg-amber-400 text-amber-900 text-[10px] font-bold px-2.5 py-1 rounded-full shadow-md flex items-center gap-1">
@@ -58,19 +74,17 @@ const ProductCard = ({ product }) => {
           )}
 
           {/* Imagen */}
-          <div className="w-full h-64 bg-gradient-to-b from-stone-50 to-white flex items-center justify-center p-6 relative pt-14"> 
+          <div className="w-full h-72 shrink-0 bg-gradient-to-b from-stone-50 to-white flex items-center justify-center px-4 pb-3 pt-12 relative"> 
             {imageUrl ? (
-              <img 
-                src={imageUrl} 
-                alt={product.name}
-                // --- AJUSTES QUIRÚRGICOS DE PERFORMANCE ---
-                width="500" // Define ratio de aspecto explícito (Vital para CLS)
-                height="500" // Define ratio de aspecto explícito
-                loading="lazy" // Carga diferida nativa
-                decoding="async" // No bloquea el hilo principal al decodificar
-                // ------------------------------------------
-                className="h-full w-full object-contain mix-blend-multiply transition-transform duration-700 group-hover:scale-105"
-              />
+              <div className="relative h-full w-full">
+                <Image
+                  src={imageUrl}
+                  alt={product.name}
+                  fill
+                  sizes="(min-width: 1024px) 28vw, (min-width: 768px) 44vw, 90vw"
+                  className="object-contain mix-blend-multiply transition-transform duration-700 group-hover:scale-105"
+                />
+              </div>
             ) : (
                <div className="flex flex-col items-center justify-center text-stone-300">
                  <Leaf size={40} />
@@ -80,7 +94,11 @@ const ProductCard = ({ product }) => {
 
           <div className="p-5 flex flex-col flex-1">
             <h3 className="text-xl font-serif font-bold text-amber-900 leading-tight mb-2">
-                {product.name}
+                {product.slug ? (
+                  <Link href={`/productos/${product.slug}`} className="hover:underline underline-offset-4 decoration-amber-300">
+                    {product.name}
+                  </Link>
+                ) : product.name}
             </h3>
             
             <p className="text-stone-500 text-sm line-clamp-2 mb-3">
@@ -99,12 +117,33 @@ const ProductCard = ({ product }) => {
             
             <div className="flex items-center justify-between pt-3 border-t border-stone-100 mt-auto">
               <div className="flex flex-col">
-                  <span className="text-[10px] uppercase tracking-wider text-stone-400 font-medium">Precio</span>
-                  <span className="text-xl font-bold text-amber-900">{product.price}</span>
+                  <span className="text-[10px] uppercase tracking-wider text-stone-400 font-medium">
+                    {kit?.ahorro > 0 ? <span className="text-emerald-700 font-bold whitespace-nowrap">Ahorrás {formatARS(kit.ahorro)}</span> : 'Precio'}
+                  </span>
+                  <span className="text-xl font-bold text-amber-900">
+                    {comprable ? formatARS(product.price_ars) : product.price}
+                  </span>
               </div>
-              <Button onClick={handleConsult} size="sm" className="bg-green-600 hover:bg-green-700 text-white rounded-full px-5 shadow-lg shadow-green-100 transition-transform active:scale-95">
-                <MessageCircle size={16} className="mr-2" /> Consultar
-              </Button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleConsult}
+                  aria-label={`Consultar por ${product.name} por WhatsApp`}
+                  title="Consultar por WhatsApp"
+                  className="h-9 w-9 shrink-0 rounded-full border-2 border-green-200 text-green-700 hover:bg-green-50 hover:border-green-400 flex items-center justify-center transition-colors active:scale-95"
+                >
+                  <MessageCircle size={16} />
+                </button>
+                {comprable && (
+                  <Button
+                    onClick={(e) => { e.stopPropagation(); agregar(product, 1); }}
+                    size="sm"
+                    className="bg-amber-800 hover:bg-amber-900 text-white rounded-full px-4 shadow-lg shadow-amber-900/10 transition-transform active:scale-95"
+                  >
+                    <ShoppingBag size={15} className="mr-1.5" /> Agregar
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
         </div>

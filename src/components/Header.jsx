@@ -1,47 +1,47 @@
 'use client';
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X } from "lucide-react";
+import { Menu, X, ShoppingBag } from "lucide-react";
+import { useCarrito } from "@/components/tienda/CarritoProvider";
+
+// Antes eran anclas de una sola página larga, con <button> + scroll a mano.
+// Ahora las tres secciones principales son rutas reales (<a href>), que es lo
+// que pidió Agus y lo único que los buscadores siguen. Sobre Agustín, Galería y
+// Contacto siguen siendo secciones de la home (/#ancla funciona desde cualquier
+// página; el desfase por el header fijo lo resuelve `scroll-margin-top` en CSS).
+const navLinks = [
+  { name: "Inicio", href: "/" },
+  { name: "Productos", href: "/productos" },
+  { name: "Terapias", href: "/terapias" },
+  { name: "Experiencias", href: "/experiencias" },
+  { name: "Sobre Agustín", href: "/#sobre-agustin" },
+  { name: "Galería", href: "/#galeria" },
+  { name: "Contacto", href: "/#contacto" },
+];
+
+const LOGO =
+  "https://xwotrjojocxpjwalanqh.supabase.co/storage/v1/object/public/media/matukana/matukanaicon.png";
 
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const pathname = usePathname();
+  const { cantidad, listo, setAbierto } = useCarrito();
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 50);
+    handleScroll();
     window.addEventListener("scroll", handleScroll);
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // IMPORTANTE: estos IDs deben existir en el DOM (ya los agregamos en App.jsx)
-  const navLinks = [
-    { name: "Inicio", href: "#inicio" },
-    { name: "Sobre Agustín", href: "#sobre-agustin" },
-    { name: "Productos", href: "#productos" },
-    { name: "Terapias", href: "#terapias" },
-    { name: "Experiencias", href: "#experiencias" },
-    { name: "Galería", href: "#galeria" },
-    { name: "Contacto", href: "#contacto" },
-  ];
-
-  const handleNavClick = (href) => {
-    setIsMenuOpen(false);
-
-    setTimeout(() => {
-      const element = document.querySelector(href);
-      if (element) {
-        const headerOffset = 85;
-        const elementPosition = element.getBoundingClientRect().top;
-        const offsetPosition = elementPosition + window.scrollY - headerOffset;
-
-        window.scrollTo({
-          top: offsetPosition,
-          behavior: "smooth",
-        });
-      }
-    }, 10);
-  };
+  // Se marca la sección actual sólo en las rutas propias. Los links con ancla
+  // (/#contacto) no se marcan: estar en la home no dice cuál de ellos.
+  const esActivo = (href) => !href.includes("#") && pathname === href;
 
   return (
     <header
@@ -51,28 +51,37 @@ const Header = () => {
           : "bg-transparent py-5"
       }`}
     >
+      {/* Disposición 954/2025: a la vista desde el primer acceso, con este texto. */}
+      <div className={`${scrolled || isMenuOpen ? '-mt-3 mb-2' : '-mt-5 mb-3'} bg-stone-900 text-center transition-all duration-500`}>
+        <Link href="/arrepentimiento" onClick={() => setIsMenuOpen(false)} className="inline-block py-1 text-[10px] font-bold tracking-wider text-stone-200 hover:text-white underline-offset-2 hover:underline">
+          BOTÓN DE ARREPENTIMIENTO
+        </Link>
+      </div>
       <nav className="container mx-auto px-4">
         <div className="flex items-center justify-between">
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.5 }}
-            className="flex items-center gap-2 group cursor-pointer"
-            onClick={() => handleNavClick("#inicio")}
           >
-            <img
-              src="https://xwotrjojocxpjwalanqh.supabase.co/storage/v1/object/public/media/matukana/matukanaicon.png"
-              alt="Logo Matukana"
-              className="w-10 h-10 object-contain transition-transform duration-300 group-hover:scale-110"
-            />
-
-            <span
-              className={`text-xl font-bold tracking-wide transition-colors ${
-                scrolled || isMenuOpen ? "text-amber-900" : "text-amber-900"
-              }`}
+            <Link
+              href="/"
+              onClick={() => setIsMenuOpen(false)}
+              className="flex items-center gap-2 group"
+              aria-label="Matukana — inicio"
             >
-              MATUKANA
-            </span>
+              <Image
+                src={LOGO}
+                alt="Logo Matukana"
+                width={40}
+                height={40}
+                priority
+                className="w-10 h-10 object-contain transition-transform duration-300 group-hover:scale-110"
+              />
+              <span className="text-xl font-bold tracking-wide text-amber-900">
+                MATUKANA
+              </span>
+            </Link>
           </motion.div>
 
           {/* Desktop Navigation */}
@@ -83,16 +92,44 @@ const Header = () => {
             transition={{ duration: 0.5, delay: 0.1 }}
           >
             {navLinks.map((link) => (
-              <button
+              <Link
                 key={link.name}
-                onClick={() => handleNavClick(link.href)}
-                className="relative group text-stone-700 hover:text-amber-900 transition-colors duration-300 text-sm font-medium"
+                href={link.href}
+                aria-current={esActivo(link.href) ? "page" : undefined}
+                className={`relative group transition-colors duration-300 text-sm font-medium ${
+                  esActivo(link.href)
+                    ? "text-amber-900"
+                    : "text-stone-700 hover:text-amber-900"
+                }`}
               >
                 {link.name}
-                <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-500 transition-all duration-300 group-hover:w-full"></span>
-              </button>
+                <span
+                  className={`absolute -bottom-1 left-0 h-0.5 bg-amber-500 transition-all duration-300 ${
+                    esActivo(link.href) ? "w-full" : "w-0 group-hover:w-full"
+                  }`}
+                ></span>
+              </Link>
             ))}
           </motion.div>
+
+          {/* Carrito: siempre visible, también en el celular */}
+          <Link
+            href="/carrito"
+            // Abre el panel lateral; en /carrito y /checkout ya se está viendo el pedido.
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || ['/carrito', '/checkout'].includes(window.location.pathname)) return;
+              e.preventDefault(); setAbierto(true);
+            }}
+            aria-label={cantidad ? `Carrito, ${cantidad} ${cantidad === 1 ? 'producto' : 'productos'}` : "Carrito"}
+            className="relative ml-auto mr-1 md:ml-0 md:mr-0 h-11 w-11 inline-flex items-center justify-center text-stone-700 hover:text-amber-900 hover:bg-stone-100 rounded-full transition-colors"
+          >
+            <ShoppingBag size={22} />
+            {listo && cantidad > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-700 text-white text-[10px] font-bold flex items-center justify-center">
+                {cantidad}
+              </span>
+            )}
+          </Link>
 
           {/* Mobile Menu Button */}
           <button
@@ -116,13 +153,19 @@ const Header = () => {
             >
               <div className="flex flex-col p-4 space-y-2">
                 {navLinks.map((link) => (
-                  <button
+                  <Link
                     key={link.name}
-                    onClick={() => handleNavClick(link.href)}
-                    className="block w-full text-left py-3 px-4 text-stone-700 hover:text-amber-900 hover:bg-amber-50 rounded-lg transition-all duration-200 font-medium active:bg-amber-100"
+                    href={link.href}
+                    onClick={() => setIsMenuOpen(false)}
+                    aria-current={esActivo(link.href) ? "page" : undefined}
+                    className={`block w-full text-left py-3 px-4 rounded-lg transition-all duration-200 font-medium active:bg-amber-100 ${
+                      esActivo(link.href)
+                        ? "text-amber-900 bg-amber-50"
+                        : "text-stone-700 hover:text-amber-900 hover:bg-amber-50"
+                    }`}
                   >
                     {link.name}
-                  </button>
+                  </Link>
                 ))}
               </div>
             </motion.div>

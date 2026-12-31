@@ -1,6 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import React from 'react';
 import { ArrowUp, Instagram, Facebook, Zap, Star, MessageCircle } from 'lucide-react'; 
 import { Button } from '@/components/ui/button';
@@ -21,14 +23,14 @@ const Footer = () => {
     router.push('/admin');
   };
 
-  const NavLink = ({ target, children }) => (
-    <button 
-        onClick={() => document.querySelector(target)?.scrollIntoView({ behavior: 'smooth' })} 
+  const NavLink = ({ href, children }) => (
+    <Link
+        href={href}
         className="text-stone-300 hover:text-white text-sm text-left transition-colors group flex items-center gap-2"
     >
         <span className="w-0 group-hover:w-2 h-0.5 bg-amber-500 transition-all duration-300 rounded-full"></span>
         {children}
-    </button>
+    </Link>
   );
 
   return (
@@ -82,9 +84,11 @@ const Footer = () => {
             <div className="flex items-center gap-3">
               {/* LOGO REAL MATUKANA */}
               <div className="bg-stone-800 p-2 rounded-xl border border-stone-700/50 shadow-lg group hover:border-amber-500/30 transition-all duration-500">
-                  <img 
-                    src="https://xwotrjojocxpjwalanqh.supabase.co/storage/v1/object/public/media/matukana/matukanaicon.png" 
+                  <Image
+                    src="https://xwotrjojocxpjwalanqh.supabase.co/storage/v1/object/public/media/matukana/matukanaicon.png"
                     alt="Logo Matukana"
+                    width={40}
+                    height={40}
                     className="w-10 h-10 object-contain group-hover:scale-110 group-hover:rotate-3 transition-transform duration-500"
                   />
               </div>
@@ -104,11 +108,11 @@ const Footer = () => {
           <div className="space-y-4">
             <span className="font-bold text-lg text-amber-500 block mb-4">Explorar</span>
             <nav className="flex flex-col gap-3">
-              <NavLink target="#hero">Inicio</NavLink>
-              <NavLink target="#sobre-agustin">Sobre Agustín</NavLink>
-              <NavLink target="#productos">Productos</NavLink>
-              <NavLink target="#terapias">Terapias</NavLink>
-              <NavLink target="#experiencias">Experiencias</NavLink>
+              <NavLink href="/">Inicio</NavLink>
+              <NavLink href="/#sobre-agustin">Sobre Agustín</NavLink>
+              <NavLink href="/productos">Productos</NavLink>
+              <NavLink href="/terapias">Terapias</NavLink>
+              <NavLink href="/experiencias">Experiencias</NavLink>
             </nav>
           </div>
 
@@ -128,6 +132,12 @@ const Footer = () => {
             </div>
           </div>
         </div>
+
+        <nav aria-label="Legales" className="flex flex-wrap items-center gap-x-6 gap-y-3 pb-8 text-sm text-stone-400">
+          <Link href="/terminos" className="hover:text-white">Términos y condiciones</Link>
+          <Link href="/privacidad" className="hover:text-white">Privacidad</Link>
+          <Link href="/arrepentimiento" className="rounded-full border border-stone-600 px-4 py-2 text-xs font-bold tracking-wider text-stone-200 hover:border-amber-500 hover:text-white">BOTÓN DE ARREPENTIMIENTO</Link>
+        </nav>
 
         {/* Barra inferior */}
         <div className="border-t border-stone-800 pt-8 flex flex-col md:flex-row items-center justify-between gap-6">

@@ -63,6 +63,18 @@ Node 22.x (es con el que se buildeó y el que está puesto en Vercel).
 dev queda corrupto (`__webpack_modules__[moduleId] is not a function`). Si pasa:
 `rm -rf .next` y arrancar de nuevo.
 
+## 4b. Base local (para trabajar la tienda sin tocar producción)
+
+Requiere **Docker** y la **Supabase CLI**. Los puertos son del bloque **5742x** a propósito: en la
+máquina principal hay otros stacks corriendo (`dmg-ops`, `mb-test`) y no hay que pisarlos.
+
+```bash
+npm run stack:up && npm run dev:local     # http://localhost:3021 · panel: dev@matukana.local
+npm run stack:check                       # 14 pruebas de seguridad
+```
+
+⚠️ `npm run dev` (3020) sigue apuntando a la base **real**. Detalle: [`../supabase/README.md`](../supabase/README.md).
+
 ## 5. Accesos que hacen falta además del código
 
 | Servicio | Qué |
