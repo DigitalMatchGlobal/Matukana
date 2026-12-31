@@ -103,7 +103,7 @@ export default function Ajustes() {
       <Button type="submit" disabled={ocupado} className="bg-stone-900 text-white hover:bg-stone-800">{ocupado ? 'Guardando…' : 'Guardar'}</Button>
 
       <AlertDialog open={confirmando} onOpenChange={setConfirmando}>
-        <AlertDialogContent>
+        <AlertDialogContent className="bg-white">
           <AlertDialogHeader>
             <AlertDialogTitle>Confirmar cuenta de cobro</AlertDialogTitle>
             <AlertDialogDescription asChild>
@@ -116,7 +116,7 @@ export default function Ajustes() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Revisar</AlertDialogCancel>
-            <AlertDialogAction onClick={() => guardar(aConfirmar)}>Guardar</AlertDialogAction>
+            <AlertDialogAction onClick={() => guardar(aConfirmar)} className="bg-stone-900 text-white hover:bg-stone-800">Guardar</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
