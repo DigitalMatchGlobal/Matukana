@@ -51,9 +51,11 @@ const Header = () => {
           : "bg-transparent py-5"
       }`}
     >
-      {/* Disposición 954/2025: a la vista desde el primer acceso, con este texto. */}
-      <div className={`${scrolled || isMenuOpen ? '-mt-3 mb-2' : '-mt-5 mb-3'} bg-stone-900 text-center transition-all duration-500`}>
-        <Link href="/arrepentimiento" onClick={() => setIsMenuOpen(false)} className="inline-block py-1 text-[10px] font-bold tracking-wider text-stone-200 hover:text-white underline-offset-2 hover:underline">
+      {/* Disposición 954/2025: a la vista desde el primer acceso, con este texto y sin pasos previos.
+          La norma no fija tamaño ni color: texto chico arriba a la derecha, que se va al hacer scroll
+          (queda siempre en el pie). */}
+      <div className={`container mx-auto flex justify-end px-4 ${scrolled || isMenuOpen ? 'hidden' : '-mt-4 mb-0.5'}`}>
+        <Link href="/arrepentimiento" className="py-0.5 text-[9px] font-medium tracking-widest text-stone-500 underline decoration-stone-300 underline-offset-2 hover:text-amber-900">
           BOTÓN DE ARREPENTIMIENTO
         </Link>
       </div>
